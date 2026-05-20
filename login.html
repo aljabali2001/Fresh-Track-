@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="X-UA-Compatible" content="ie=edge">
+    <title>FreshTrack - Grocery Inventory System | Login</title>
+    <link rel="stylesheet" href="css/login_style.css">
+</head>
+<body>
+    <div class="login-container">
+        <div class="login-wrapper">
+            <div class="login-header">
+                <h1>FreshTrack</h1>
+                <p>Integrated Grocery Inventory & Stock Management</p>
+            </div>
+            
+            <form id="loginForm" class="login-form">
+                <div class="form-group">
+                    <label for="username">Username</label>
+                    <input type="text" id="username" name="username" placeholder="Enter your username" required maxlength="20">
+                    <span class="error-message" id="usernameError"></span>
+                </div>
+                
+                <div class="form-group">
+                    <label for="password">Password</label>
+                    <input type="password" id="password" name="password" placeholder="Enter your password" required maxlength="128">
+                    <span class="error-message" id="passwordError"></span>
+                </div>
+                
+                <div class="remember-forgot">
+                    <label class="remember-me">
+                        <input type="checkbox" name="remember"> Remember me
+                    </label>
+                    <a href="forgot_password.html" class="forgot-password">Forgot Password?</a>
+                </div>
+                
+                <input type="hidden" id="csrfToken" name="csrf_token" value="">
+                <button type="submit" class="login-button">Login</button>
+                <div id="loginMessage" class="message-box"></div>
+            </form>
+            
+            <div class="login-footer">
+                <p>Contact your administrator for account access.</p>
+            </div>
+        </div>
+    </div>
+
+<script>
+    // ============================================================================
+    // SECURE AJAX LOGIN HANDLER
+    // ============================================================================
+    document.getElementById('loginForm').addEventListener('submit', async function(e) {
+        e.preventDefault(); // Prevent standard form submission
+        
+        const username = document.getElementById('username').value.trim();
+        const password = document.getElementById('password').value;
+        const messageBox = document.getElementById('loginMessage');
+        const submitBtn = document.querySelector('.login-button');
+        const originalText = submitBtn.textContent;
+        
+        // 1. Reset UI State
+        document.getElementById('usernameError').textContent = '';
+        document.getElementById('passwordError').textContent = '';
+        messageBox.textContent = '';
+        messageBox.className = 'message-box';
+        
+        // 2. Strict Front-End Validation
+        let hasError = false;
+        if (username.length < 3) {
+            document.getElementById('usernameError').textContent = 'Username must be at least 3 characters';
+            hasError = true;
+        }
+        if (password.length < 8) {
+            document.getElementById('passwordError').textContent = 'Password must be at least 8 characters';
+            hasError = true;
+        }
+        if (hasError) return; // Halt submission if validation fails
+        
+        // Disable button during processing to prevent double-clicks
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Authenticating...';
+        
+        try {
+            // ========================================
+            // STEP 1: FETCH CSRF SECURITY TOKEN
+            // ========================================
+            const tokenResponse = await fetch('auth.php', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                body: 'action=get_csrf_token'
+            });
+            const tokenData = await tokenResponse.json();
+            
+            if (tokenData.status !== 'success') throw new Error('Failed to retrieve security token.');
+            
+            const csrfToken = tokenData.csrf_token;
+            document.getElementById('csrfToken').value = csrfToken;
+
+            // ========================================
+            // STEP 2: TRANSMIT LOGIN CREDENTIALS
+            // ========================================
+            const loginResponse = await fetch('auth.php', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                body: `action=login&username=${encodeURIComponent(username)}&password=${encodeURIComponent(password)}&csrf_token=${encodeURIComponent(csrfToken)}`
+            });
+            const data = await loginResponse.json();
+            
+            // Restore button state
+            submitBtn.disabled = false;
+            submitBtn.textContent = originalText;
+            
+            // ========================================
+            // STEP 3: HANDLE SERVER RESPONSE CODES
+            // ========================================
+            if (data.code === 1) {
+                // SUCCESS: Redirect to dashboard
+                messageBox.textContent = data.message;
+                messageBox.className = 'message-box success';
+                setTimeout(() => window.location.href = 'dashboard.php', 1500);
+                
+            } else if (data.code === 2) {
+                // SECURITY/FRAUD ALERT: Invalid credentials or account lockout
+                messageBox.textContent = data.message;
+                messageBox.className = 'message-box error';
+                if (data.security_level === 'ACCOUNT_LOCKED') {
+                    messageBox.textContent += ` Try again in ${Math.ceil(data.retry_after / 60)} minutes.`;
+                }
+                
+            } else if (data.code === 3) {
+                // VALIDATION ERROR: Server rejected format
+                messageBox.textContent = data.message;
+                messageBox.className = 'message-box warning';
+                if (data.field_focus === 'username') document.getElementById('usernameError').textContent = 'Username is required';
+                if (data.field_focus === 'password') document.getElementById('passwordError').textContent = 'Password is required';
+            }
+            
+        } catch (error) {
+            submitBtn.disabled = false;
+            submitBtn.textContent = originalText;
+            messageBox.textContent = 'A connection error occurred. Please try again.';
+            messageBox.className = 'message-box error';
+            console.error('Login Error:', error);
+        }
+    });
+</script>
+</body>
+</html>
